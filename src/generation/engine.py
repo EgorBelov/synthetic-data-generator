@@ -1,6 +1,7 @@
 import random
 from datetime import date, timedelta
 
+from src.core.dependencies import resolve
 from src.core.schema import Plan
 
 
@@ -69,7 +70,8 @@ def generate(c, rng):
 
 def generate_rows(plan: Plan):
     rng = random.Random(plan.seed)
-    functions = [generate(c, rng) for c in plan.columns]
+    rules = resolve(plan.columns)
+    functions = [generate(c, rng) if c.type != "lookup" else None for c in plan.columns]
     size = next((len(c.examples) for c in plan.columns if c.type == "catalog"), 0)
     order = list(range(1, size + 1))
     rows = []
@@ -77,10 +79,13 @@ def generate_rows(plan: Plan):
         # One permutation per cycle keeps all linked fields aligned.
         if size and index % size == 0:
             rng.shuffle(order)
-        rows.append(
-            [
-                make(order[index % size] if col.type == "catalog" else index + 1)
-                for col, make in zip(plan.columns, functions)
-            ]
-        )
+        row = [
+            make(order[index % size] if col.type == "catalog" else index + 1)
+            if make
+            else None
+            for col, make in zip(plan.columns, functions)
+        ]
+        for child, parent, mapping in rules:
+            row[child] = rng.choice(mapping[row[parent]])
+        rows.append(row)
     return rows

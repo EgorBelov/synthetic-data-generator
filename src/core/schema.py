@@ -2,6 +2,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from src.core.dependencies import resolve
+
+MAX_RECORDS = 5000
+
 Entry = Annotated[
     str,
     StringConstraints(
@@ -23,12 +27,17 @@ class Column(BaseModel):
         "category",
         "text",
         "catalog",
+        "lookup",
     ]
     action: Literal["replace", "mask", "hash", "keep"] = "replace"
     low: int = Field(0, ge=-(10**12), le=10**12)
     high: int = Field(100, ge=-(10**12), le=10**12)
     choices: str = Field("A, B, C", max_length=4096)
-    examples: list[Entry] = Field(default_factory=list, max_length=256)
+    examples: list[Entry] = Field(default_factory=list, max_length=MAX_RECORDS)
+    depends_on: str = Field("", max_length=100)
+    mapping: dict[
+        Entry, Annotated[list[Entry], Field(min_length=1, max_length=500)]
+    ] = Field(default_factory=dict, max_length=MAX_RECORDS)
 
 
 class Plan(BaseModel):
@@ -49,4 +58,5 @@ class Plan(BaseModel):
         sizes = {len(c.examples) for c in self.columns if c.type == "catalog"}
         if 0 in sizes or len(sizes) > 1:
             raise ValueError("Справочники должны быть непустыми и одинаковой длины")
+        resolve(self.columns)
         return self

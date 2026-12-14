@@ -5,3 +5,7 @@ __pycache__/
 *.xlsx
 *.csv
 *.db
+node_modules/
+dist/
+*.db-*
+.ruff_cache/

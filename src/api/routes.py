@@ -1,38 +1,67 @@
 import json
-import secrets
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from src.admin import store
+from src.admin.routes import router
 from src.anonymization.engine import anonymize
 from src.core import config
-from src.core.schema import Plan
+from src.core.dependencies import DependencyError
+from src.core.schema import MAX_RECORDS, Plan
 from src.generation.engine import generate_rows
-from src.llm.planner import Extension, assistant, extend
+from src.llm.batches import Extension, extend
+from src.llm.planner import assistant
 from src.quality.report import report
 from src.tables.excel import excel
 from src.tables.reader import analyze, read_table
 
-WEB = config.ROOT / "src" / "web"
+WEB = config.ROOT / "src" / "web" / "dist"
 app = FastAPI(docs_url=None, redoc_url=None)
-app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
-SESSION = secrets.token_hex(32)
+app.include_router(router)
+app.mount(
+    "/assets", StaticFiles(directory=WEB / "assets", check_dir=False), name="assets"
+)
+
+ACTIONS = {
+    "/api/analyze": "Анализ файла",
+    "/api/generate": "Генерация",
+    "/api/run": "Обезличивание",
+    "/api/ai": "Создание схемы",
+    "/api/ai/extend": "Дополнение справочника",
+    "/api/admin/users": "Создание пользователя",
+    "/api/admin/block": "Изменение доступа",
+    "/api/admin/dictionaries": "Загрузка справочника",
+    "/api/xlsx": "Экспорт XLSX",
+    "/api/logout": "Выход",
+}
 
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    path = request.url.path
     if request.method == "POST" and request.headers.get("x-app") != "synth":
         return Response(status_code=403)
-    if (
-        config.PASSWORD
-        and request.url.path.startswith("/api/")
-        and request.cookies.get("sid") != SESSION
-    ):
-        return Response(status_code=401)
+    if path.startswith("/api/"):
+        user = await run_in_threadpool(store.current, request.cookies.get("sid"))
+        if not user:
+            return Response(status_code=401)
+        request.state.user = user
+        if path.startswith("/api/admin/") and user["role"] != "admin":
+            return Response(status_code=403)
     response = await call_next(request)
+    if request.method == "POST" and path in ACTIONS:
+        await run_in_threadpool(
+            store.audit,
+            request.state.user["login"],
+            getattr(request.state, "action", ACTIONS[path]),
+            response.status_code,
+            getattr(request.state, "row_count", None),
+        )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
     return response
@@ -40,21 +69,37 @@ async def guard(request: Request, call_next):
 
 @app.get("/")
 def home():
+    if not (WEB / "index.html").exists():
+        return Response(
+            "Соберите интерфейс в src/web командами npm ci и npm run build.",
+            status_code=503,
+            media_type="text/plain",
+        )
     return FileResponse(WEB / "index.html")
 
 
 @app.post("/login")
-def login(password: str = Form("")):
-    if not secrets.compare_digest(password.encode(), config.PASSWORD.encode()):
-        raise HTTPException(401, "Неверный пароль")
+def login(password: str = Form(""), login: str = Form("admin")):
+    if not config.PASSWORD:
+        return Response("true")
+    user = login.strip().casefold()
+    token = store.authenticate(user, password)
+    store.audit(user if token else "—", "Вход", 200 if token else 401)
+    if not token:
+        raise HTTPException(401, "Неверный логин или пароль, либо доступ заблокирован.")
     res = Response("true")
-    res.set_cookie("sid", SESSION, httponly=True, samesite="strict")
+    res.set_cookie("sid", token, httponly=True, samesite="strict", max_age=28800)
     return res
 
 
 @app.get("/api/config")
-def settings():
-    return {"ai": bool(config.KEY), "locked": bool(config.PASSWORD)}
+def settings(request: Request):
+    return {
+        "user": request.state.user,
+        "ai": bool(config.KEY),
+        "locked": bool(config.PASSWORD),
+        "max_records": MAX_RECORDS,
+    }
 
 
 @app.post("/api/analyze")
@@ -69,23 +114,49 @@ def create_plan(prompt: str = Form(min_length=3, max_length=1500)):
 
 @app.post("/api/run")
 def run(
+    request: Request,
     with_report: bool = Form(False),
     plan: str = Form(),
     file: Annotated[UploadFile | None, File()] = None,
 ):
+    request.state.action = "Обезличивание" if file else "Генерация"
+    return execute(request, parse_plan(plan), with_report, file)
+
+
+def parse_plan(plan):
     try:
-        spec = Plan.model_validate_json(plan)
-    except ValidationError:
+        return (
+            Plan.model_validate(plan)
+            if isinstance(plan, dict)
+            else Plan.model_validate_json(plan)
+        )
+    except ValidationError as exc:
+        cause = exc.errors(include_input=False)[0].get("ctx", {}).get("error")
+        if isinstance(cause, DependencyError):
+            raise HTTPException(400, str(cause)) from None
         raise HTTPException(
             400,
             "Проверьте названия, диапазоны, категории, длину справочников и объём (до 1,5 млн ячеек).",
         )
+
+
+@app.post("/api/generate")
+def generate_dataset(request: Request, data: dict, with_report: bool = True):
+    if not with_report:
+        request.state.action = "Предпросмотр"
+    return execute(request, parse_plan(data), with_report, None)
+
+
+def execute(request, spec, with_report, file):
     source = None
     if file:
+        if any(c.type == "lookup" for c in spec.columns):
+            raise HTTPException(400, "Зависимые поля доступны только при генерации.")
         names, source = read_table(file)
         if names != [c.name for c in spec.columns]:
             raise HTTPException(400, "Загрузите файл заново")
     rows = generate_rows(spec) if source is None else anonymize(spec, source)
+    request.state.row_count = len(rows)
     if with_report:
         rows = {"rows": rows, "report": report(spec.columns, rows, source)}
     return Response(json.dumps(rows, ensure_ascii=False), media_type="application/json")
