@@ -69,3 +69,11 @@ export function ErrorBox({ message }) {
     </p>
   ) : null;
 }
+
+const plural = new Intl.PluralRules("ru-RU");
+export function rowCount(n) {
+  const unit = { one: "строка", few: "строки", many: "строк" }[
+    plural.select(n)
+  ];
+  return number(n) + " " + unit;
+}

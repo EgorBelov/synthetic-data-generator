@@ -28,6 +28,10 @@ class Column(BaseModel):
         "text",
         "catalog",
         "lookup",
+        "inn",
+        "passport",
+        "snils",
+        "card",
     ]
     action: Literal[
         "replace",
@@ -52,7 +56,16 @@ class Column(BaseModel):
     ] = Field(default_factory=dict, max_length=MAX_RECORDS)
 
 
+class Privacy(BaseModel):
+    fields: list[str] = Field(min_length=1, max_length=50)
+    k: int = Field(5, ge=2, le=100000)
+    enforce: bool = False
+
+
 class Plan(BaseModel):
+    privacy: Privacy | None = None
+    distribution_fields: list[str] = Field(default_factory=list, max_length=50)
+
     rows: int = Field(100, ge=1, le=100000)
     seed: int = 42
     columns: list[Column] = Field(min_length=1, max_length=50)
@@ -70,5 +83,13 @@ class Plan(BaseModel):
         sizes = {len(c.examples) for c in self.columns if c.type == "catalog"}
         if 0 in sizes or len(sizes) > 1:
             raise ValueError("Справочники должны быть непустыми и одинаковой длины")
+        for fields in (
+            self.distribution_fields,
+            self.privacy.fields if self.privacy else [],
+        ):
+            if len(set(fields)) != len(fields) or not set(fields).issubset(
+                c.name for c in self.columns
+            ):
+                raise ValueError("Проверьте выбранные поля")
         resolve(self.columns)
         return self

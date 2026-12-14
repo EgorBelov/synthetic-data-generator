@@ -9,16 +9,14 @@ from pydantic import ValidationError
 
 from src.admin import store
 from src.admin.routes import router
-from src.anonymization.engine import anonymize
 from src.core import config
 from src.core.dependencies import DependencyError
 from src.core.schema import MAX_RECORDS, Plan
-from src.generation.engine import generate_rows
 from src.jobs import queue
 from src.jobs import routes as jobs
+from src.jobs.processing import process
 from src.llm.batches import Extension, extend
 from src.llm.planner import assistant
-from src.quality.report import report
 from src.tables.excel import excel
 from src.tables.reader import analyze
 
@@ -153,10 +151,12 @@ def generate_dataset(request: Request, data: dict, with_report: bool = True):
 
 def execute(request, spec, with_report, file):
     source = queue.source_rows(spec, file) if file else None
-    rows = generate_rows(spec) if source is None else anonymize(spec, source)
+    if spec.distribution_fields:
+        request.state.action = "Генерация" if with_report else "Предпросмотр"
+    rows, extra = process(spec, source, with_report)
     request.state.row_count = len(rows)
     if with_report:
-        rows = {"rows": rows, "report": report(spec.columns, rows, source)}
+        rows = {"rows": rows, **extra}
     return Response(json.dumps(rows, ensure_ascii=False), media_type="application/json")
 
 

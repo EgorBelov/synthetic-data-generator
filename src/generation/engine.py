@@ -8,6 +8,8 @@ from src.core.schema import Plan
 def generate(c, rng):
     options = [s.strip() for s in c.choices.split(",") if s.strip()]
     pick = rng.choice
+    if c.type in {"inn", "snils", "passport", "card"}:
+        return lambda i: f"TEST-{c.type.upper()}-{i:07d}"
     if c.type == "catalog":
         return lambda i: c.examples[(i - 1) % len(c.examples)]
     if c.type == "name":

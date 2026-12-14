@@ -1,35 +1,11 @@
 import csv
 import io
-import re
 import zipfile
 
 import openpyxl
 from fastapi import HTTPException
 
-from src.core.schema import Column
-
-
-def detect(name, values):
-    sample = [x for x in values if x]
-    for pattern, kind in [
-        ("почт|email|e-mail", "email"),
-        ("тел|phone|mobile", "phone"),
-        ("город|city", "city"),
-        ("фио|имя|фамил|name", "name"),
-        ("дата|date|birth", "date"),
-        (r"(^|_)id$|идентификатор", "id"),
-    ]:
-        if re.search(pattern, name.lower()):
-            return kind
-    for pattern, kind in [
-        (r"\S+@\S+\.\S+", "email"),
-        (r"[+78][\d ()-]{10,18}", "phone"),
-        (r"\d{1,4}[./-]\d{1,2}[./-]\d{2,4}.*", "date"),
-        (r"-?\d{1,12}", "integer"),
-    ]:
-        if sample and all(re.fullmatch(pattern, x) for x in sample):
-            return kind
-    return "text"
+from src.privacy.detection import inspect_column
 
 
 def read_table(file):
@@ -86,17 +62,15 @@ def read_table(file):
 
 def analyze(file):
     names, rows = read_table(file)
-    columns = []
-    for i, name in enumerate(names):
-        values = [r[i] for r in rows[:200]]
-        kind = detect(name, values)
-        c = Column(
-            name=name,
-            type=kind,
-            action="replace" if kind in ("name", "city", "email", "phone") else "hash",
+    columns, findings = zip(
+        *(
+            inspect_column(name, [row[i] for row in rows])
+            for i, name in enumerate(names)
         )
-        if kind == "integer":
-            nums = [int(x) for x in values if x]
-            c.low, c.high = min(nums), max(nums)
-        columns.append(c)
-    return {"columns": columns, "count": len(rows), "sample": rows[:20]}
+    )
+    return {
+        "columns": columns,
+        "findings": findings,
+        "count": len(rows),
+        "sample": rows[:20],
+    }

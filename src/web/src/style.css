@@ -328,7 +328,7 @@ aside h2 {
 aside small {
   margin-top: -12px;
 }
-aside .mantine-Input-input {
+aside .mantine-NumberInput-input {
   height: 41px;
 }
 aside .primary {
@@ -686,5 +686,66 @@ form.bar {
   .bin,
   .measure {
     gap: 6px;
+  }
+}
+.assessment {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.assessment summary {
+  padding: 0 24px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.assessment .mantine-Table-td {
+  white-space: normal;
+  min-width: 112px;
+}
+.assessment > small,
+.selectBlock {
+  display: block;
+  padding: 14px 24px 20px;
+}
+.assessment .flag {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #fff0dd;
+  color: #9b410d;
+  font-weight: 600;
+}
+.assessment .caution {
+  color: #8e440b;
+  background: #fff6e8;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.privacyOptions {
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.privacyOptions > *,
+.selectBlock > * {
+  min-width: 0;
+}
+.selectBlock {
+  padding-top: 0;
+  display: grid;
+  gap: 12px;
+}
+.assessment .bar {
+  gap: 12px;
+}
+.privacyOptions small {
+  margin-top: 0;
+}
+@media (max-width: 650px) {
+  .assessment summary,
+  .assessment > small,
+  .selectBlock {
+    padding-inline: 15px;
   }
 }

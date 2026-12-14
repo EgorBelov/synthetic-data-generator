@@ -11,9 +11,7 @@ from time import time
 from fastapi import HTTPException, UploadFile
 
 from src.admin.store import audit
-from src.anonymization.engine import anonymize
-from src.generation.engine import generate_rows
-from src.quality.report import report
+from src.jobs.processing import process
 from src.tables.reader import read_table
 
 TTL = 600
@@ -105,7 +103,11 @@ def purge(owner=None, login=None):
 
 
 def submit(owner, login, spec, upload=None):
-    job = Job(owner, login, "Обезличивание" if upload else "Генерация")
+    job = Job(
+        owner,
+        login,
+        "Обезличивание" if upload and not spec.distribution_fields else "Генерация",
+    )
     with lock:
         if sum(j.expires is None for j in jobs.values()) >= 4:
             raise HTTPException(
@@ -133,17 +135,10 @@ def compute(job, spec, upload):
         source = source_rows(spec, UploadFile(filename=filename, file=io.BytesIO(raw)))
 
     def progress(ratio):
-        job.update(10 + 60 * ratio)
+        job.update(10 + 85 * ratio)
 
     job.update(10)
-    rows = (
-        generate_rows(spec, progress)
-        if source is None
-        else anonymize(spec, source, progress)
-    )
-    metrics = report(
-        spec.columns, rows, source, lambda ratio: job.update(70 + 25 * ratio)
-    )
+    rows, extra = process(spec, source, progress=progress)
     # Serialize bounded batches so a large Unicode table does not require
     # another full-size string and byte buffer before the size check.
     output = io.BytesIO()
@@ -158,9 +153,8 @@ def compute(job, spec, upload):
         output.write(block[1:-1].encode())
         if output.tell() > MAX_BYTES:
             raise HTTPException(413, "Результат больше 128 МБ. Уменьшите объём.")
-    output.write(b'],"report":')
-    output.write(json.dumps(metrics, ensure_ascii=False).encode())
-    output.write(b"}")
+    output.write(b"],")
+    output.write(json.dumps(extra, ensure_ascii=False)[1:].encode())
     return len(rows), output.getvalue()
 
 

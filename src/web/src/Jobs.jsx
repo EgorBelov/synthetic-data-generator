@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Button, Progress, NativeSelect } from "@mantine/core";
-import { api, Grid, ErrorBox, number } from "./common";
+import { api, Grid, ErrorBox, rowCount } from "./common";
+import { PrivacyReport } from "./Privacy";
 import Report, { saveBlob } from "./Report";
 import { exportData } from "./export";
 
@@ -126,6 +127,7 @@ export function JobHistory() {
           <section className="card">
             <Grid headers={names} rows={result.rows} limit={20} />
           </section>
+          <PrivacyReport data={result.privacy} />
           <Report report={result.report} />
         </>
       ) : (
@@ -152,7 +154,7 @@ export function JobHistory() {
                     </Button>
                   ) : j.status === "done" ? (
                     <Button onClick={() => open(j)}>
-                      Открыть · {number(j.count)} строк
+                      Открыть · {rowCount(j.count)}
                     </Button>
                   ) : (
                     j.error || "—"

@@ -22,10 +22,16 @@ import {
   Shuffle,
   Sheet,
 } from "lucide-react";
-import { api, form, Grid, ErrorBox, number } from "./common";
+import { api, form, Grid, ErrorBox, rowCount } from "./common";
 import Report, { saveBlob } from "./Report";
 import { JobProgress, processJob } from "./Jobs";
-import Fields from "./Fields";
+import Fields, { types } from "./Fields";
+import {
+  Findings,
+  DistributionChoice,
+  PrivacyOptions,
+  PrivacyReport,
+} from "./Privacy";
 import Batch from "./Batch";
 import { exportData } from "./export";
 
@@ -127,7 +133,23 @@ export default function Workspace({ mask, config }) {
     [drag, setDrag] = useState(false);
   const version = useRef(0),
     anchor = useRef();
-  const plan = { rows: mask ? 1 : rows, seed: mask ? 0 : seed, columns: cols };
+  const [distributions, setDistributions] = useState([]);
+  const [privacy, setPrivacy] = useState({ fields: [], k: 5, enforce: false });
+  const usingFile = distributions.length > 0;
+  const plan = {
+    rows: mask ? 1 : rows,
+    seed: mask ? 0 : seed,
+    columns: cols,
+    ...(mask && privacy.fields.length ? { privacy } : {}),
+    ...(usingFile ? { distribution_fields: distributions } : {}),
+  };
+  function detach() {
+    setDistributions([]);
+    setFile(null);
+    setSource(null);
+    reset();
+  }
+
   function reset() {
     version.current++;
     setResult(null);
@@ -136,13 +158,27 @@ export default function Workspace({ mask, config }) {
   }
   function change(next) {
     reset();
+    if (
+      !mask &&
+      source &&
+      (source.columns.length !== next.length ||
+        !next.every(
+          (c, i) =>
+            c.name === source.columns[i]?.name &&
+            c.type === source.columns[i]?.type,
+        ))
+    )
+      detach();
+
     setCols(next);
   }
   function sample(p) {
     const stamp = ++version.current;
+    const data = { ...p, rows: Math.min(p.rows, 5) };
+    const previewFile = p.distribution_fields?.length && file;
     api(
-      "/api/generate?with_report=false",
-      JSON.stringify({ ...p, rows: Math.min(p.rows, 5) }),
+      previewFile ? "/api/run" : "/api/generate?with_report=false",
+      previewFile ? form({ plan: JSON.stringify(data), file }) : data,
     )
       .then((data) => {
         if (stamp === version.current) setPreview(data);
@@ -155,6 +191,8 @@ export default function Workspace({ mask, config }) {
     if (!mask) sample(plan);
   }, []);
   function apply(p, text = "") {
+    if (mask) setPrivacy(p.privacy || { fields: [], k: 5, enforce: false });
+    else detach();
     change(p.columns);
     setPrompt(text);
     if (!mask) {
@@ -167,17 +205,23 @@ export default function Workspace({ mask, config }) {
     if (!f) return;
     reset();
     setBusy(true);
-    setSource(null);
-    setFile(null);
+    detach();
     try {
       if (f.size > 10000000 || !/[.](csv|xlsx)$/i.test(f.name))
         throw Error("Выберите CSV или XLSX до 10 МБ.");
       const data = await api("/api/analyze", form({ file: f }));
       setCols(data.columns);
       setPrompt("");
+      setSource(data);
+      setFile(f);
       if (mask) {
-        setSource(data);
-        setFile(f);
+        setPrivacy({
+          fields: data.columns
+            .filter((_, i) => data.findings[i].quasi)
+            .map((c) => c.name),
+          k: 5,
+          enforce: false,
+        });
       } else {
         setRows(data.count);
         sample({ columns: data.columns, rows: data.count, seed });
@@ -193,7 +237,7 @@ export default function Workspace({ mask, config }) {
     setBusy(true);
     try {
       const response = await processJob(
-        mask ? form({ plan: JSON.stringify(plan), file }) : plan,
+        mask || usingFile ? form({ plan: JSON.stringify(plan), file }) : plan,
         setJob,
       );
       setResult(response);
@@ -263,7 +307,7 @@ export default function Workspace({ mask, config }) {
           Исходные данные
         </h2>
         <small>
-          {file.name} · {number(source.count)} строк · {cols.length} полей
+          {file.name} · {rowCount(source.count)} · {cols.length} полей
         </small>
       </div>
       <Grid headers={names(cols)} rows={source.sample} />
@@ -298,6 +342,19 @@ export default function Workspace({ mask, config }) {
           </div>
         )}
       </div>
+      {!mask && source && (
+        <DistributionChoice
+          source={source}
+          file={file}
+          selected={distributions}
+          set={(fields) => {
+            reset();
+            setDistributions(fields);
+          }}
+          detach={detach}
+          busy={busy}
+        />
+      )}
       {mask && (
         <div className="steps">
           {["Загрузка", "Правила", "Результат"].map((label, i) => (
@@ -359,10 +416,18 @@ export default function Workspace({ mask, config }) {
                   Настроить правила
                 </Button>
               </div>
+              <Findings source={source} cols={cols} />
               {original}
             </>
           )}
         </>
+      )}
+      {mask && step === 1 && (
+        <Findings
+          source={source}
+          cols={cols}
+          restore={busy ? null : () => change(source.columns)}
+        />
       )}
       {(!mask || step === 1) && (
         <fieldset disabled={busy} className="layout">
@@ -384,14 +449,35 @@ export default function Workspace({ mask, config }) {
                 </button>
               </div>
             </div>
-            <Fields
-              cols={cols}
-              change={change}
-              config={config}
-              mask={mask}
-              batch={() => show("batch")}
-              rows={rows}
-            />
+            {usingFile && (
+              <small className="selectBlock">
+                Схема закреплена за исходным файлом. Чтобы изменить столбцы,
+                очистите выбор распределений. Шаблон сохраняет только схему.
+              </small>
+            )}
+            {usingFile ? (
+              <Grid
+                headers={["Поле", "Тип", "Источник значений"]}
+                rows={cols.map((c) => [
+                  c.name,
+                  types[c.type][0],
+                  distributions.includes(c.name) ? (
+                    <strong className="success">Частоты из файла</strong>
+                  ) : (
+                    "Локальный генератор"
+                  ),
+                ])}
+              />
+            ) : (
+              <Fields
+                cols={cols}
+                change={change}
+                config={config}
+                mask={mask}
+                batch={() => show("batch")}
+                rows={rows}
+              />
+            )}
           </section>
           <aside className="card pad">
             <h2>
@@ -402,12 +488,20 @@ export default function Workspace({ mask, config }) {
               <>
                 <strong>{file.name}</strong>
                 <p>
-                  {number(source.count)} строк · {cols.length} полей
+                  {rowCount(source.count)} · {cols.length} полей
                 </p>
                 <p>
                   Проверьте правила для каждого поля. Автоопределение может
                   ошибаться. Обработка не гарантирует анонимности.
                 </p>
+                <PrivacyOptions
+                  names={names(cols)}
+                  rule={privacy}
+                  set={(rule) => {
+                    reset();
+                    setPrivacy(rule);
+                  }}
+                />
               </>
             ) : (
               <>
@@ -446,7 +540,9 @@ export default function Workspace({ mask, config }) {
                   rightSectionPointerEvents="all"
                 />
                 <small>
-                  Одинаковые seed и схема дают одинаковый результат.
+                  {usingFile
+                    ? "Для повторения результата используйте тот же файл, выбор полей и seed."
+                    : "Одинаковые seed и схема дают одинаковый результат."}
                 </small>
               </>
             )}
@@ -477,7 +573,7 @@ export default function Workspace({ mask, config }) {
               {result ? (
                 <div className="line">
                   <span className="success">
-                    Выполнено · {number(result.rows.length)} строк
+                    Выполнено · {rowCount(result.rows.length)}
                   </span>
                   <NativeSelect
                     aria-label="Формат"
@@ -516,6 +612,7 @@ export default function Workspace({ mask, config }) {
               </p>
             )}
           </section>
+          {result && <PrivacyReport data={result.privacy} />}
           {result && <Report report={result.report} />}
           {mask && result && original}
         </div>
@@ -525,7 +622,7 @@ export default function Workspace({ mask, config }) {
           mask={mask}
           user={config.user.login}
           save={modal === "save"}
-          plan={plan}
+          plan={{ ...plan, distribution_fields: undefined }}
           apply={apply}
           close={() => show("")}
         />

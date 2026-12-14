@@ -21,7 +21,7 @@ import "./style.css";
 import { JobHistory } from "./Jobs";
 import { api, ErrorBox, roles } from "./common";
 import Workspace from "./Workspace";
-import Admin from "./Admin";
+const Admin = React.lazy(() => import("./Admin"));
 
 const theme = createTheme({
   fontFamily: "Arial, sans-serif",
@@ -143,7 +143,11 @@ function App() {
           </div>
         ))}
         {page === "history" && <JobHistory />}
-        {page === "admin" && <Admin user={config.user} />}
+        {page === "admin" && (
+          <React.Suspense fallback={<Loader />}>
+            <Admin user={config.user} />
+          </React.Suspense>
+        )}
       </main>
     </>
   );

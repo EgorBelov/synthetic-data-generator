@@ -25,7 +25,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ErrorBox, api, kinds } from "./common";
-const types = {
+export const types = {
+  inn: ["ИНН", Hash, "Тестовый код"],
+  snils: ["СНИЛС", Hash, "Тестовый код"],
+  passport: ["Паспорт РФ", BookOpen, "Тестовый код"],
+  card: ["Банковская карта", Hash, "Тестовый код"],
   id: ["ID", Hash, "С 1"],
   name: ["ФИО", UserRound, "Россия"],
   email: ["Email", AtSign, "example.org"],
@@ -38,7 +42,7 @@ const types = {
   lookup: ["Зависимое поле", Network],
   text: ["Текст (шаблон)", Type, "Значение …"],
 };
-const actions = [
+export const actions = [
   { value: "replace", label: "Замена" },
   { value: "mask", label: "Маскирование" },
   { value: "hash", label: "Хеширование" },
