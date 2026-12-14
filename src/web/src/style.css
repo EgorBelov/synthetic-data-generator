@@ -592,3 +592,99 @@ form.bar {
     white-space: nowrap;
   }
 }
+.plot {
+  margin: 0 24px 20px;
+  background: #fafaf7;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 22px;
+}
+.plot .bar {
+  padding: 0 0 14px;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.legend:before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--orange);
+}
+.legend.previous:before,
+.previous .track > div {
+  background: #298678;
+}
+.bin,
+.measure {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(65px, 16%) 1fr;
+}
+.bin {
+  margin-block: 10px;
+  color: #535650;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.measure {
+  grid-template-columns: 1fr 72px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  background: #e8e8e2;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.track > div {
+  background: var(--orange);
+  height: 10px;
+  border-radius: 3px;
+}
+.footnote {
+  margin-top: 16px;
+  display: grid;
+  gap: 4px;
+}
+.comparison {
+  padding: 0 24px 12px;
+  color: var(--sub);
+}
+.task {
+  display: grid;
+  gap: 12px;
+}
+.task .line {
+  justify-content: space-between;
+}
+.rule {
+  display: grid;
+  gap: 6px;
+}
+.rule small {
+  font-size: 12px;
+}
+.line .mantine-NativeSelect-root {
+  max-width: min(250px, 75vw);
+}
+@media (max-width: 650px) {
+  .plot {
+    margin: 0 10px 12px;
+    padding: 12px;
+  }
+  .measure {
+    grid-template-columns: 1fr 54px;
+  }
+  .bin,
+  .measure {
+    gap: 6px;
+  }
+}

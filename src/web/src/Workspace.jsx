@@ -19,11 +19,12 @@ import {
   Bookmark,
   Save,
   CheckCircle2,
-  ChartColumn,
   Shuffle,
   Sheet,
 } from "lucide-react";
 import { api, form, Grid, ErrorBox, number } from "./common";
+import Report, { saveBlob } from "./Report";
+import { JobProgress, processJob } from "./Jobs";
 import Fields from "./Fields";
 import Batch from "./Batch";
 import { exportData } from "./export";
@@ -36,35 +37,6 @@ const defaults = [
   { name: "age", type: "integer", low: 18, high: 65 },
 ];
 const names = (cols) => cols.map((c) => c.name);
-function Report({ report }) {
-  return (
-    <section className="card">
-      <div className="bar">
-        <h2>
-          <ChartColumn />
-          Качество данных
-        </h2>
-        {report[0]?.before && <small>До → после</small>}
-      </div>
-      <Grid
-        headers={["Поле", "Пропуски", "Уникальные значения", "Самое частое"]}
-        rows={report.map(({ name, before, after }) => {
-          const fmt = (k, s = "") =>
-            [before, after]
-              .filter(Boolean)
-              .map((m) => (m[k] == null ? "—" : number(m[k]) + s))
-              .join(" → ");
-          return [
-            name,
-            fmt("missing"),
-            fmt("distinct"),
-            fmt("top_percent", "%"),
-          ];
-        })}
-      />
-    </section>
-  );
-}
 function Templates({ mask, plan, close, apply, save, user }) {
   const key = user === "local" ? "schemas-v1" : "schemas-v1-" + user;
   const list = JSON.parse(localStorage.getItem(key) || "[]"),
@@ -146,6 +118,7 @@ export default function Workspace({ mask, config }) {
     [result, setResult] = useState(null),
     [preview, setPreview] = useState([]),
     [error, fail] = useState(""),
+    [job, setJob] = useState(null),
     [busy, setBusy] = useState(false),
     [modal, show] = useState(""),
     [prompt, setPrompt] = useState(""),
@@ -219,12 +192,10 @@ export default function Workspace({ mask, config }) {
     reset();
     setBusy(true);
     try {
-      const response = mask
-        ? await api(
-            "/api/run",
-            form({ plan: JSON.stringify(plan), file, with_report: true }),
-          )
-        : await api("/api/generate", JSON.stringify(plan));
+      const response = await processJob(
+        mask ? form({ plan: JSON.stringify(plan), file }) : plan,
+        setJob,
+      );
       setResult(response);
       if (mask) setStep(2);
       requestAnimationFrame(() =>
@@ -233,6 +204,7 @@ export default function Workspace({ mask, config }) {
     } catch (e) {
       fail(e.message);
     } finally {
+      setJob(null);
       setBusy(false);
     }
   }
@@ -246,11 +218,7 @@ export default function Workspace({ mask, config }) {
         result.rows,
         api,
       );
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "dataset." + fmt.toLowerCase();
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      saveBlob(blob, "dataset." + fmt.toLowerCase());
     } catch (e) {
       fail(e.message);
     } finally {
@@ -496,6 +464,7 @@ export default function Workspace({ mask, config }) {
         </fieldset>
       )}
       <ErrorBox message={error} />
+      {job && <JobProgress job={job} />}
       {mask && step === 1 && original}
       {(!mask || step === 2) && (
         <div ref={anchor} className="results">

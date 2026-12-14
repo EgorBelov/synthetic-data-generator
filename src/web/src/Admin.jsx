@@ -212,7 +212,11 @@ export default function Admin({ user }) {
                 new Date(r.created * 1000).toLocaleString("ru-RU"),
                 r.login,
                 r.action,
-                r.status < 400 ? "Успешно" : "Ошибка " + r.status,
+                r.status === 499
+                  ? "Отменено"
+                  : r.status < 400
+                    ? "Успешно"
+                    : "Ошибка " + r.status,
               ])}
             />
             <p className="pad">

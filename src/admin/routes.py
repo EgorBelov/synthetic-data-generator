@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from src.admin.store import database, digest, password_hash
 from src.core.schema import MAX_RECORDS, Entry
+from src.jobs import queue
+from src.jobs.routes import owner
 
 router = APIRouter()
 
@@ -19,6 +21,7 @@ class User(BaseModel):
 
 @router.post("/api/logout")
 def logout(request: Request):
+    queue.purge(owner=owner(request))
     with database() as db:
         db.execute(
             "DELETE FROM sessions WHERE digest=?",
@@ -73,6 +76,8 @@ def block(change: Block, request: Request):
         ).rowcount:
             raise HTTPException(404, "Пользователь не найден.")
         db.execute("DELETE FROM sessions WHERE login=?", (change.login,))
+    if change.blocked:
+        queue.purge(login=change.login)
     return True
 
 

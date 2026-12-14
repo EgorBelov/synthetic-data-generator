@@ -14,15 +14,18 @@ from src.core import config
 from src.core.dependencies import DependencyError
 from src.core.schema import MAX_RECORDS, Plan
 from src.generation.engine import generate_rows
+from src.jobs import queue
+from src.jobs import routes as jobs
 from src.llm.batches import Extension, extend
 from src.llm.planner import assistant
 from src.quality.report import report
 from src.tables.excel import excel
-from src.tables.reader import analyze, read_table
+from src.tables.reader import analyze
 
 WEB = config.ROOT / "src" / "web" / "dist"
 app = FastAPI(docs_url=None, redoc_url=None)
 app.include_router(router)
+app.include_router(jobs.router)
 app.mount(
     "/assets", StaticFiles(directory=WEB / "assets", check_dir=False), name="assets"
 )
@@ -93,7 +96,8 @@ def login(password: str = Form(""), login: str = Form("admin")):
 
 
 @app.get("/api/config")
-def settings(request: Request):
+def settings(request: Request, response: Response):
+    jobs.local_cookie(request, response)
     return {
         "user": request.state.user,
         "ai": bool(config.KEY),
@@ -148,13 +152,7 @@ def generate_dataset(request: Request, data: dict, with_report: bool = True):
 
 
 def execute(request, spec, with_report, file):
-    source = None
-    if file:
-        if any(c.type == "lookup" for c in spec.columns):
-            raise HTTPException(400, "Зависимые поля доступны только при генерации.")
-        names, source = read_table(file)
-        if names != [c.name for c in spec.columns]:
-            raise HTTPException(400, "Загрузите файл заново")
+    source = queue.source_rows(spec, file) if file else None
     rows = generate_rows(spec) if source is None else anonymize(spec, source)
     request.state.row_count = len(rows)
     if with_report:
@@ -173,3 +171,27 @@ def download_excel(rows: list[list[str | int]]):
 @app.post("/api/ai/extend")
 def add_examples(request: Extension):
     return extend(request)
+
+
+@app.post("/api/jobs", status_code=202)
+async def enqueue(request: Request, response: Response):
+    upload = None
+    if request.headers.get("content-type", "").split(";")[0] == "application/json":
+        plan = await request.body()
+    else:
+        async with request.form() as data:
+            plan = data.get("plan", "")
+            if not isinstance(plan, str):
+                plan = await plan.read()
+            file = data.get("file")
+            if file is not None:
+                if isinstance(file, str):
+                    raise HTTPException(400, "Выберите файл.")
+                raw = await file.read(10_000_001)
+                if len(raw) > 10_000_000:
+                    raise HTTPException(400, "Файл больше 10 МБ.")
+                upload = (file.filename or "", raw)
+    spec = await run_in_threadpool(parse_plan, plan)
+    return queue.submit(
+        jobs.local_cookie(request, response), request.state.user["login"], spec, upload
+    )

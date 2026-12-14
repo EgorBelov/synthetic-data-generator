@@ -42,6 +42,12 @@ const actions = [
   { value: "replace", label: "Замена" },
   { value: "mask", label: "Маскирование" },
   { value: "hash", label: "Хеширование" },
+  { value: "partial", label: "Частичная маска" },
+  { value: "token", label: "Токенизация" },
+  { value: "suppress", label: "Очистка" },
+  { value: "bucket", label: "Интервалы" },
+  { value: "year", label: "Только год" },
+  { value: "shuffle", label: "Перемешивание" },
   { value: "keep", label: "Оставить" },
 ];
 function Editor({ col, cols, save, max, close }) {
@@ -247,15 +253,57 @@ export default function Fields({ cols, change, mask, config, batch, rows }) {
               data={Object.entries(types)
                 .filter(([k]) => !mask || !["catalog", "lookup"].includes(k))
                 .map(([value, [label]]) => ({ value, label }))}
-              onChange={(e) => set({ type: e.target.value })}
+              onChange={(e) =>
+                set({
+                  type: e.target.value,
+                  ...(["bucket", "year"].includes(c.action)
+                    ? { action: "hash" }
+                    : {}),
+                })
+              }
             />
             {mask ? (
-              <NativeSelect
-                aria-label={"Правило " + (i + 1)}
-                value={c.action}
-                onChange={(e) => set({ action: e.target.value })}
-                data={actions}
-              />
+              <div className="rule">
+                <NativeSelect
+                  aria-label={"Правило " + (i + 1)}
+                  value={c.action}
+                  onChange={(e) => set({ action: e.target.value })}
+                  data={actions.filter(
+                    (a) =>
+                      (a.value !== "bucket" || c.type === "integer") &&
+                      (a.value !== "year" || c.type === "date"),
+                  )}
+                />
+                {c.action === "bucket" && (
+                  <NumberInput
+                    label="Ширина интервала"
+                    min={2}
+                    max={1000000}
+                    allowDecimal={false}
+                    value={c.width ?? 10}
+                    onChange={(width) => set({ width })}
+                  />
+                )}
+                {c.action === "partial" && (
+                  <small>
+                    Остаются 2 последних символа для строк длиннее 4.
+                  </small>
+                )}
+                {c.action === "shuffle" && (
+                  <small>
+                    Значения сохраняются, меняется только порядок. Не
+                    используйте для идентификаторов.
+                  </small>
+                )}
+                {c.action === "token" && (
+                  <small>
+                    Одинаковые значения получают общий токен в пределах столбца.
+                  </small>
+                )}
+                {c.action === "keep" && (
+                  <small>Исходные значения останутся в файле.</small>
+                )}
+              </div>
             ) : c.type === "integer" ? (
               <div className="range">
                 <NumberInput

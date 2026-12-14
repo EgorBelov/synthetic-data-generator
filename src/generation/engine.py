@@ -68,7 +68,7 @@ def generate(c, rng):
     }[c.type]
 
 
-def generate_rows(plan: Plan):
+def generate_rows(plan: Plan, progress=None):
     rng = random.Random(plan.seed)
     rules = resolve(plan.columns)
     functions = [generate(c, rng) if c.type != "lookup" else None for c in plan.columns]
@@ -76,6 +76,8 @@ def generate_rows(plan: Plan):
     order = list(range(1, size + 1))
     rows = []
     for index in range(plan.rows):
+        if progress and index % 512 == 0:
+            progress(index / plan.rows)
         # One permutation per cycle keeps all linked fields aligned.
         if size and index % size == 0:
             rng.shuffle(order)

@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import "@mantine/core/styles.css";
 import "./style.css";
-import { api, Grid, ErrorBox, roles } from "./common";
+import { JobHistory } from "./Jobs";
+import { api, ErrorBox, roles } from "./common";
 import Workspace from "./Workspace";
 import Admin from "./Admin";
 
@@ -43,12 +44,10 @@ function Logo() {
 function App() {
   const [config, setConfig] = useState(),
     [page, go] = useState("gen"),
-    [jobs, setJobs] = useState([]),
     [error, setError] = useState("");
   const reset = () => {
     setConfig(null);
     go("gen");
-    setJobs([]);
   };
   function refresh() {
     api("/api/config")
@@ -60,21 +59,6 @@ function App() {
     refresh();
     return () => window.removeEventListener("session-ended", reset);
   }, []);
-  useEffect(() => {
-    if (page === "history")
-      api("/api/history")
-        .then((data) =>
-          setJobs(
-            data.map((j) => [
-              new Date(j.created * 1000).toLocaleString("ru-RU"),
-              j.action,
-              j.row_count?.toLocaleString("ru-RU") ?? "—",
-              j.status < 400 ? "Выполнено" : "Ошибка " + j.status,
-            ]),
-          ),
-        )
-        .catch((e) => setError(e.message));
-  }, [page]);
   if (config === undefined) return <Loader m="xl" />;
   if (!config)
     return (
@@ -158,28 +142,7 @@ function App() {
             <Workspace mask={mode === "mask"} config={config} />
           </div>
         ))}
-        {page === "history" && (
-          <>
-            <h1>История заданий</h1>
-            <ErrorBox message={error} />
-            <p>
-              Последние 500 заданий. Исходные данные и результаты в журнал не
-              записываются.
-            </p>
-            <section className="card">
-              {jobs.length ? (
-                <Grid
-                  headers={["Время", "Задание", "Строки", "Статус"]}
-                  rows={jobs}
-                />
-              ) : (
-                <p className="pad">
-                  Заданий пока нет. Создайте таблицу или обработайте файл.
-                </p>
-              )}
-            </section>
-          </>
-        )}
+        {page === "history" && <JobHistory />}
         {page === "admin" && <Admin user={config.user} />}
       </main>
     </>

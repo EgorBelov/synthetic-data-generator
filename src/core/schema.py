@@ -29,7 +29,19 @@ class Column(BaseModel):
         "catalog",
         "lookup",
     ]
-    action: Literal["replace", "mask", "hash", "keep"] = "replace"
+    action: Literal[
+        "replace",
+        "mask",
+        "hash",
+        "keep",
+        "partial",
+        "suppress",
+        "token",
+        "bucket",
+        "year",
+        "shuffle",
+    ] = "replace"
+    width: int = Field(10, ge=2, le=1000000)
     low: int = Field(0, ge=-(10**12), le=10**12)
     high: int = Field(100, ge=-(10**12), le=10**12)
     choices: str = Field("A, B, C", max_length=4096)
