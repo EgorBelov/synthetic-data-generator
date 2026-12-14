@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Синтез · Лаборатория данных</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <header>
+    <nav>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="#7be4bf">
+          <path
+            d="M1 9 16 1 31 9 16 17Z M1 14 16 22 31 14V18L16 26 1 18Z M1 21 16 29 31 21V24L16 32 1 24Z"
+          /></svg
+        >Синтез
+      </div>
+      <div class="tabs">
+        <button class="on" id="gen">Генерация</button
+        ><button id="anon">Обезличивание</button>
+      </div>
+      <div class="right local">● &nbsp; Локальная обработка</div>
+    </nav>
+  </header>
+  <main>
+    <div class="hero line">
+      <div>
+        <h1 id="title">Генератор данных</h1>
+        <p id="subtitle">Настройте столбцы и создайте набор тестовых данных.</p>
+      </div>
+      <button class="right" id="import">↑ &nbsp; Из файла</button
+      ><button class="ai" id="ai">✦ &nbsp; Создать с ИИ</button>
+    </div>
+    <section class="pad" id="filebox" hidden>
+      <h2>Исходная таблица</h2>
+      <input type="file" id="upload" accept=".csv,.xlsx" />
+      <p id="info">CSV или XLSX до 10 МБ</p>
+      <details hidden id="before">
+        <summary>Показать исходные строки</summary>
+        <div class="scroll" id="original"></div>
+      </details>
+    </section>
+    <div class="grid">
+      <section>
+        <div class="line pad wrap">
+          <h2 id="heading">Структура таблицы</h2>
+          <span class="badge" id="count"></span
+          ><button class="right" id="load">Шаблоны</button
+          ><button id="save">Сохранить</button>
+        </div>
+        <div class="row labels">
+          <span>№</span><span>Название</span><span>Тип данных</span
+          ><span id="option">Параметры</span>
+        </div>
+        <div id="fields"></div>
+        <div id="catalogBox" class="pad" hidden>
+          <div class="line wrap">
+            <h2>Связанные значения</h2>
+            <button class="ai right" id="extend">＋ Ещё с ИИ</button>
+          </div>
+          <p id="coverage"></p>
+          <small
+            >Значения с одинаковым номером попадут в одну строку. Нажмите на
+            список у столбца, чтобы проверить и изменить его.</small
+          >
+        </div>
+        <button id="add">＋ &nbsp; Добавить столбец</button>
+      </section>
+      <section class="pad">
+        <h2>Параметры</h2>
+        <div id="settings">
+          <label for="rows">Количество строк</label
+          ><input
+            id="rows"
+            type="number"
+            value="1000"
+            min="1"
+            max="100000"
+          /><small>От 1 до 100 000</small> <label for="seed">Seed</label
+          ><input type="number" id="seed" value="42" /><small
+            >Повторите генерацию с тем же числом и схемой для одинакового
+            результата.</small
+          >
+        </div>
+        <p id="warning" hidden>
+          Проверьте правила для каждого поля. Автоопределение может ошибаться.
+          Замена и хеширование не гарантируют анонимности.
+        </p>
+        <button class="primary" id="run">Сгенерировать →</button>
+        <p id="stats" style="margin-top: 12px"></p>
+      </section>
+    </div>
+    <section>
+      <div class="line pad wrap">
+        <h2 id="preview">Предпросмотр</h2>
+        <small id="summary"></small>
+        <div class="line right" id="downloads" hidden>
+          <select id="format">
+            <option>CSV</option>
+            <option>JSON</option>
+            <option>XLSX</option>
+            <option value="SQL">SQL · SQLite</option></select
+          ><button id="download">↓ Скачать</button>
+        </div>
+      </div>
+      <div class="scroll" id="table"></div>
+    </section>
+    <section id="quality" hidden>
+      <div class="pad">
+        <h2>Качество данных</h2>
+        <p>
+          Доля самого частого значения рассчитана по непустым ячейкам. При
+          обезличивании показаны показатели до и после обработки.
+        </p>
+      </div>
+      <div id="metrics" class="scroll"></div>
+    </section>
+    <details>
+      <summary>История текущей вкладки</summary>
+      <ol id="history"></ol>
+    </details>
+    <br />
+  </main>
+  <dialog id="modal">
+    <h2 id="question"></h2>
+    <p id="hint"></p>
+    <form id="form">
+      <div id="answer"></div>
+      <p id="error"></p>
+      <div class="line">
+        <button class="primary" id="ok">Продолжить</button
+        ><button type="button" style="margin-top: 20px" id="cancel">
+          Отмена
+        </button>
+      </div>
+    </form>
+  </dialog>
+  <div id="notice" hidden></div>
+  <script type="module" src="/static/app.js"></script>
+</html>
