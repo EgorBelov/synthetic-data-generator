@@ -4,6 +4,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
+import dotenv
+
 import httpx
 import openpyxl
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
