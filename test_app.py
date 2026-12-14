@@ -62,7 +62,10 @@ class Tests(unittest.TestCase):
     def test_ai(self, client):
         call = client.return_value.__enter__.return_value.post
         call.return_value.raise_for_status.return_value.json.side_effect = [
-            {"access_token":"fake"},
             {"choices":[{"message":{"content":'{"columns":[{"type":"id","name":"id"}]}'}}]}
         ]
         self.assertEqual(app.assistant("test").columns[0].name,"id")
+        call.assert_called_once()
+        self.assertEqual(call.call_args.args[0], "https://foundation-models.api.cloud.ru/v1/chat/completions")
+        self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer test")
+        self.assertEqual(call.call_args.kwargs["json"]["model"], "GigaChat/GigaChat-4-708B-A41")
