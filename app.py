@@ -1,5 +1,5 @@
 import hmac
-import csv, io, json, os, random, re, secrets, uuid, zipfile
+import csv, io, json, os, random, re, secrets, zipfile
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
@@ -226,16 +226,28 @@ def assistant(prompt: str = Form(min_length=3,max_length=1500)):
     if not KEY:
         raise HTTPException(503,"Задайте GIGACHAT_API_KEY и перезапустите сервер")
     instructions = ('Верни только JSON вида {"rows":100,"columns":[{"name":"age","type":"integer","low":18,"high":70}]}. '
-                    'Типы id,name (ФИО),email,phone,city,integer,date,category (choices строкой через запятую),text. До 100000 строк.')
+                    'Для идентификатора id используй тип id, не integer. Типы id,name (ФИО),email,phone,city,integer,date,category (choices строкой через запятую),text. До 100000 строк.')
     try:
         with httpx.Client(timeout=40, verify=os.getenv("SSL_CERT_FILE") or True) as client:
-            token = client.post("https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-                headers={"Authorization":"Basic "+KEY.removeprefix("Basic "), "RqUID":str(uuid.uuid4())},
-                data={"scope":os.getenv("GIGACHAT_SCOPE","GIGACHAT_API_PERS")}).raise_for_status().json()["access_token"]
-            reply = client.post("https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
-                headers={"Authorization":"Bearer "+token},
-                json={"model":"GigaChat","messages":[{"role":"system","content":instructions},{"role":"user","content":prompt}]})
+            reply = client.post(
+                "https://foundation-models.api.cloud.ru/v1/chat/completions",
+                headers={"Authorization": "Bearer " + KEY.removeprefix("Bearer ").strip()},
+                json={
+                    "model": "GigaChat/GigaChat-4-708B-A41",
+                    "messages": [
+                        {"role": "system", "content": instructions},
+                        {"role": "user", "content": prompt},
+                    ],
+                },
+            )
             answer = reply.raise_for_status().json()["choices"][0]["message"]["content"]
             return Plan.model_validate_json(answer[answer.index("{"):answer.rindex("}")+1])
-    except Exception:
-        raise HTTPException(502,"Не удалось получить схему. Проверьте ключ, сертификаты, сеть и описание.")
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 429:
+            raise HTTPException(429, "Cloud.ru ограничил запросы. Повторите позже или проверьте квоту.") from None
+        raise HTTPException(502, f"Cloud.ru вернул HTTP {status}. Проверьте доступ к модели и ключ API.") from None
+    except httpx.RequestError:
+        raise HTTPException(502, "Не удалось подключиться к Cloud.ru. Проверьте сеть и сертификаты.") from None
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise HTTPException(502, "GigaChat не вернул допустимую схему. Уточните описание.") from None
